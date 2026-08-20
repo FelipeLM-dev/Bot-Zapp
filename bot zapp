@@ -1,0 +1,145 @@
+// ====================== CONFIGURAÇÕES DE ADMIN ======================
+const ADMINS = [
+  '5511926883818'
+  'XXXXXXXXXXXX'
+
+// Função para verificar se a pessoa é admin
+function isAdmin(jid) {
+  const numero = jid.replace(/\D/g, '');
+  return ADMINS.some(admin => numero.includes(admin));
+}
+
+// ====================== SISTEMA DE COMANDOS COMPLETO ======================
+sock.ev.on('messages.upsert', async ({ messages }) => {
+  const msg = messages[0];
+  if (!msg.message || msg.key.fromMe) return;
+
+  const from = msg.key.remoteJid;
+  const sender = msg.key.participant || msg.key.remoteJid;
+  const texto = (
+    msg.message.conversation ||
+    msg.message.extendedTextMessage?.text ||
+    ''
+  ).trim();
+
+  const comando = texto.toLowerCase();
+
+  // Só processa se começar com !
+  if (!comando.startsWith('!')) return;
+
+  try {
+    // =====================================================
+    // COMANDOS PÚBLICOS (qualquer pessoa pode usar)
+    // =====================================================
+
+    if (comando === '!diario' || comando === '!relatorio diario') {
+      const relatorio = gerarRelatorio('diario');
+      await sock.sendMessage(from, { text: relatorio });
+      return;
+    }
+
+    if (comando === '!mensal' || comando === '!relatorio mensal') {
+      const relatorio = gerarRelatorio('mensal');
+      await sock.sendMessage(from, { text: relatorio });
+      return;
+    }
+
+    if (comando === '!ajuda' || comando === '!help' || comando === '!menu') {
+      const menu = `📋 *MENU DE COMANDOS - BOT RELATÓRIO FISCAL*
+
+*Comandos Gerais:*
+• !diario → Envia o relatório do dia
+• !mensal → Envia o relatório do período
+• !status → Mostra se o bot está online
+• !ajuda → Mostra este menu
+
+*Comandos de Administrador:*
+• !atualizar → Recarrega os dados do arquivo
+• !enviar diario → Força o envio do diário no grupo
+• !enviar mensal → Força o envio do mensal no grupo
+• !id → Mostra o ID deste chat/grupo`;
+
+      await sock.sendMessage(from, { text: menu });
+      return;
+    }
+
+    if (comando === '!status') {
+      const agora = new Date().toLocaleString('pt-BR', {
+        timeZone: 'America/Sao_Paulo'
+      });
+
+      await sock.sendMessage(from, {
+        text: `✅ *Bot online e funcionando*\n🕒 Horário atual: ${agora}`
+      });
+      return;
+    }
+
+    // =====================================================
+    // COMANDOS DE ADMINISTRADOR
+    // =====================================================
+
+    if (!isAdmin(sender)) {
+      // Se não for admin e tentou usar comando de admin
+      if (
+        comando === '!atualizar' ||
+        comando === '!enviar diario' ||
+        comando === '!enviar mensal' ||
+        comando === '!id'
+      ) {
+        await sock.sendMessage(from, {
+          text: '🚫 Você *não tem permissão* para usar este comando.'
+        });
+      }
+      return;
+    }
+
+    // ---- Comandos exclusivos de Admin ----
+
+    if (comando === '!atualizar') {
+      const dados = carregarDados();
+      if (dados) {
+        await sock.sendMessage(from, {
+          text: '✅ Dados atualizados com sucesso do arquivo `relatorios.json`!'
+        });
+      } else {
+        await sock.sendMessage(from, {
+          text: '❌ Erro ao carregar o arquivo de dados.'
+        });
+      }
+      return;
+    }
+
+    if (comando === '!enviar diario') {
+      const relatorio = gerarRelatorio('diario');
+      await sock.sendMessage(GRUPO_ID, { text: relatorio });
+      await sock.sendMessage(from, {
+        text: '✅ Relatório *diário* enviado com sucesso no grupo!'
+      });
+      return;
+    }
+
+    if (comando === '!enviar mensal') {
+      const relatorio = gerarRelatorio('mensal');
+      await sock.sendMessage(GRUPO_ID, { text: relatorio });
+      await sock.sendMessage(from, {
+        text: '✅ Relatório *mensal* enviado com sucesso no grupo!'
+      });
+      return;
+    }
+
+    if (comando === '!id') {
+      await sock.sendMessage(from, {
+        text: `🆔 *Informações do Chat:*\n\n` +
+              `• ID do chat: \`${from}\`\n` +
+              `• Quem enviou: \`${sender}\``
+      });
+      return;
+    }
+
+  } catch (err) {
+    console.error('Erro ao processar comando:', err);
+    await sock.sendMessage(from, {
+      text: '❌ Ocorreu um erro ao executar o comando.'
+    });
+  }
+});
